@@ -6820,11 +6820,21 @@ static std::variant<dbBTerm*, dbITerm*> dft_term(dbBlock* b, const std::vector<s
   return t;
 }
 
+// `Dft::writeToOdb` (OpenROAD #12097): the block's scan chains, pins and scan insts are reset first;
+// each list is turned to run scan-in to scan-out (`add` inserts at the front) once its cells are in,
+// as the DEF reader stores it; the block is then marked scan-inserted.
 void dft_write_scan_chains(const OdbDb& h, rust::Slice<const rust::String> rows) {
   dbBlock* top = require_block(h);
   odb::dbDft* dft = top->getDft();
+  dft->reset();
   odb::dbScanChain* sc = nullptr;
   odb::dbScanList* list = nullptr;
+  // A chain's cells end at its `ends` row.
+  auto in_to_out = [&list]() {
+    if (!list) return;
+    odb::dbSet<odb::dbScanInst> insts = list->getScanInsts();
+    if (insts.reversible() && insts.orderReversed()) insts.reverse();
+  };
   for (const rust::String& row : rows) {
     std::vector<std::string> f;
     std::string text(row);
@@ -6854,6 +6864,7 @@ void dft_write_scan_chains(const OdbDb& h, rust::Slice<const rust::String> rows)
     }
     if (f.at(0) == "ends") {
       if (f.size() != 10 || !sc) throw std::runtime_error("vyges-opendb: dft: bad ends row: " + text);
+      in_to_out();
       std::visit([&](auto* t) { sc->setScanEnable(t); }, dft_term(top, f, 1));
       std::visit([&](auto* t) { sc->setScanIn(t); }, dft_term(top, f, 4));
       std::visit([&](auto* t) { sc->setScanOut(t); }, dft_term(top, f, 7));
@@ -6861,6 +6872,7 @@ void dft_write_scan_chains(const OdbDb& h, rust::Slice<const rust::String> rows)
     }
     throw std::runtime_error("vyges-opendb: dft: bad row: " + text);
   }
+  dft->setScanInserted(true);
 }
 
 // ---- GDS (odb gdsin / gdsout) ----------------------------------------------------------------
