@@ -5,7 +5,7 @@
   "scope": "all",
   "class_count": 123,
   "method_count": 2725,
-  "bridged_count": 2171,
+  "bridged_count": 2172,
   "classes": [
     {
       "name": "dbAccessPoint",
@@ -30437,7 +30437,7 @@
           ],
           "const": false,
           "kind": "setter",
-          "bridged": false
+          "bridged": true
         },
         {
           "name": "getTermShapeJunctionId",
