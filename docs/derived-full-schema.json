@@ -5,7 +5,7 @@
   "scope": "all",
   "class_count": 123,
   "method_count": 2725,
-  "bridged_count": 2168,
+  "bridged_count": 2171,
   "classes": [
     {
       "name": "dbAccessPoint",
@@ -6077,7 +6077,7 @@
           ],
           "const": false,
           "kind": "setter",
-          "bridged": false
+          "bridged": true
         },
         {
           "name": "isScanInserted",
@@ -6102,7 +6102,7 @@
           "params": [],
           "const": false,
           "kind": "setter",
-          "bridged": false
+          "bridged": true
         }
       ],
       "hand_written": false
@@ -16440,7 +16440,7 @@
           "params": [],
           "const": true,
           "kind": "iterator",
-          "bridged": false,
+          "bridged": true,
           "element": "dbScanInst"
         },
         {
