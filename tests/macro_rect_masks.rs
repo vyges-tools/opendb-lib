@@ -5,8 +5,9 @@
 //! ⛔ **This pins OUR fix, not the reference as shipped.** The rule as written (LEF 5.8): a PIN
 //! PORT or OBS rectangle may name the mask of a multi-patterned layer it is drawn on. The pinned
 //! upstream LEF reader parses the number and drops it, so every cell box reads back as mask 0.
-//! Our LEF read sets it afterwards (`fix_macro_rect_masks` in src/shim.cc). Delete this ⛔ when
-//! upstream reads the mask itself: the expectations stay.
+//! Our LEF read sets it afterwards (`fix_macro_rect_masks` in src/shim.cc). Carried, not
+//! upstreamed (colour support is out of upstream's scope); the -vyges OpenROAD build carries the
+//! same fix, so that build is the reference this field is scored against.
 use vyges_opendb_lib as odb;
 
 const LEF: &str = "test/fixtures/macro_masks.lef";

@@ -34,7 +34,7 @@ after upstream's code has run, using public odb API only. It is recorded here an
 | Fix | Upstream | Where | Pinned by |
 |---|---|---|---|
 | A `LEF58_MINIMUMCUT` rule written per `CUTCLASS` reads back as per-cut-class (`isPerCutClass`); upstream records the class counts but never sets the flag | [OpenROAD #12176](https://github.com/The-OpenROAD-Project/OpenROAD/issues/12176) | every LEF read that creates a tech (`read_lef`, `tech_from_lef`, `tech_and_lib_from_lef`) | `tests/mincut_per_cut_class.rs` |
-| A macro PIN PORT or OBS `RECT MASK n` reads back on its box (`getLayerMask`); upstream parses the mask number and drops it, so a coloured cell library reads as uncoloured | not yet reported | every LEF read that creates a library (`read_lef`, `lib_from_lef`, `tech_and_lib_from_lef`); `lef_apply_macro_masks` for a db read from an `.odb` written elsewhere. RECT ITERATE, PATH and POLYGON masks are not mapped | `tests/macro_rect_masks.rs` |
+| A macro PIN PORT or OBS `RECT MASK n` reads back on its box (`getLayerMask`); upstream parses the mask number and drops it, so a coloured cell library reads as uncoloured | carried, not upstreamed (colour support out of upstream scope); the -vyges OpenROAD build carries the same fix | every LEF read that creates a library (`read_lef`, `lib_from_lef`, `tech_and_lib_from_lef`); `lef_apply_macro_masks` for a db read from an `.odb` written elsewhere. RECT ITERATE, PATH and POLYGON masks are not mapped | `tests/macro_rect_masks.rs` |
 
 ⚠️ So on these fields our reading differs from upstream OpenROAD as shipped, by design.
 

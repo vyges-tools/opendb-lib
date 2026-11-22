@@ -647,7 +647,8 @@ static void fix_min_cut_per_cut_class(odb::dbTech* tech) {
 // is set, so a later upstream fix (or a box set otherwise) is never overwritten. Public odb API
 // only. ⚠️ RECT ITERATE, PATH and POLYGON MASK are not mapped (they are not boxes one for one).
 // Returns {boxes set, RECT MASK statements with no box to set}. Pinned by
-// tests/macro_rect_masks.rs.
+// tests/macro_rect_masks.rs. Carried, not upstreamed (colour support is out of upstream's scope);
+// the -vyges OpenROAD build carries the same fix in its LEF reader.
 static std::array<std::size_t, 2> fix_macro_rect_masks(odb::dbDatabase* db, const std::string& path) {
   std::array<std::size_t, 2> out{0, 0};
   std::ifstream in(path);
