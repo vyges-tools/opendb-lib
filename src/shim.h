@@ -611,6 +611,15 @@ rust::Vec<rust::String> swire_box_nets(const OdbDb& db);
 rust::Vec<int64_t> special_wire_boxes(const OdbDb& db);
 rust::Vec<int64_t> special_sbox_records(const OdbDb& db);
 rust::Vec<rust::String> special_sbox_record_nets(const OdbDb& db);
+// Every placed instance's master pin and obstruction boxes on a layer, placed: (layer number,
+// x0, y0, x1, y1, layer mask, is_obstruction) per record; and, record for record, the net of the
+// instance terminal a pin box belongs to ("" for an obstruction or an unconnected pin).
+rust::Vec<int64_t> inst_master_box_records(const OdbDb& db);
+// Set each macro box's mask from the LEF's `RECT MASK n` (which upstream's reader drops), for
+// masters already in the db: {boxes set, statements with no unset box to match}. Every LEF read
+// through this library does it already; this is for a db read from .odb written elsewhere.
+rust::Vec<uint64_t> lef_apply_macro_masks(const OdbDb& db, rust::Str lef_path);
+rust::Vec<rust::String> inst_master_box_nets(const OdbDb& db);
 void sbox_set_layer_mask(const OdbDb& db, rust::Str net, std::size_t swire_idx, std::size_t sbox_idx, uint32_t mask);
 rust::Vec<int64_t> special_via_records(const OdbDb& db);
 rust::Vec<rust::String> special_via_record_nets(const OdbDb& db);

@@ -19,6 +19,8 @@
 #include "spdlog/sinks/callback_sink.h"   // forward libodb's utl::Logger -> Rust -> vyges-events
 #include "vyges-opendb-lib/src/lib.rs.h"  // odb_forward_log (extern "Rust")
 
+#include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
@@ -635,6 +637,107 @@ static void fix_min_cut_per_cut_class(odb::dbTech* tech) {
   }
 }
 
+// The rule, as LEF 5.8 writes it: a macro's PIN PORT and OBS geometry may say which mask of a
+// multi-patterned layer a rectangle is on (`RECT MASK n pt pt ;`). upstream's LEF reader (the
+// pinned odb) parses the number and drops it, so every cell box reads back as mask 0 and a
+// coloured library looks uncoloured to anything that asks dbBox::getLayerMask() (the colour step
+// anchoring routing on cell pins, a check of cell metal against its mask).
+// The fix re-reads the LEF's MACRO geometry and sets the mask on the box lefin created for each
+// `RECT MASK n`, matched by master, pin (or OBS), layer and rectangle; only a box still at mask 0
+// is set, so a later upstream fix (or a box set otherwise) is never overwritten. Public odb API
+// only. ⚠️ RECT ITERATE, PATH and POLYGON MASK are not mapped (they are not boxes one for one).
+// Returns {boxes set, RECT MASK statements with no box to set}. Pinned by
+// tests/macro_rect_masks.rs.
+static std::array<std::size_t, 2> fix_macro_rect_masks(odb::dbDatabase* db, const std::string& path) {
+  std::array<std::size_t, 2> out{0, 0};
+  std::ifstream in(path);
+  if (!in) return out;
+  // tokens, # comments dropped, ';' its own token, quoted strings kept whole
+  std::vector<std::string> tok;
+  std::string line;
+  while (std::getline(in, line)) {
+    std::size_t i = 0;
+    while (i < line.size()) {
+      char c = line[i];
+      if (c == '#') break;
+      if (std::isspace(static_cast<unsigned char>(c))) { ++i; continue; }
+      if (c == ';') { tok.emplace_back(";"); ++i; continue; }
+      if (c == '"') {
+        std::size_t j = line.find('"', i + 1);
+        if (j == std::string::npos) j = line.size() - 1;
+        tok.emplace_back(line.substr(i, j - i + 1));
+        i = j + 1;
+        continue;
+      }
+      std::size_t j = i;
+      while (j < line.size() && !std::isspace(static_cast<unsigned char>(line[j])) && line[j] != ';') ++j;
+      tok.emplace_back(line.substr(i, j - i));
+      i = j;
+    }
+  }
+  odb::dbMaster* master = nullptr;
+  std::string macro, pin, layer;
+  bool in_port = false, in_obs = false;
+  auto num = [](const std::string& t, double& v) {
+    try { std::size_t k = 0; v = std::stod(t, &k); return k == t.size(); } catch (...) { return false; }
+  };
+  for (std::size_t i = 0; i < tok.size(); ++i) {
+    const std::string& t = tok[i];
+    const std::string next = i + 1 < tok.size() ? tok[i + 1] : std::string();
+    if (macro.empty()) {
+      if (t == "MACRO" && !next.empty()) { macro = next; master = db->findMaster(macro.c_str()); ++i; }
+      continue;
+    }
+    if (t == "END") {
+      if (in_port || in_obs) { in_port = in_obs = false; layer.clear(); }
+      else if (!pin.empty() && next == pin) { pin.clear(); ++i; }
+      else if (next == macro) { macro.clear(); master = nullptr; ++i; }
+      continue;
+    }
+    if (!in_port && !in_obs) {
+      if (t == "PIN" && pin.empty() && !next.empty()) { pin = next; ++i; }
+      else if (t == "PORT" && !pin.empty()) in_port = true;
+      else if (t == "OBS") in_obs = true;
+      continue;
+    }
+    if (t == "LAYER" && !next.empty()) { layer = next; ++i; continue; }
+    if (t != "RECT" || next != "MASK" || i + 7 >= tok.size()) continue;
+    double m = 0, v[4];
+    if (!num(tok[i + 2], m) || !num(tok[i + 3], v[0]) || !num(tok[i + 4], v[1]) || !num(tok[i + 5], v[2])
+        || !num(tok[i + 6], v[3])) continue;
+    i += 6;
+    bool set = false;
+    odb::dbTech* tech = master ? master->getLib()->getTech() : nullptr;
+    odb::dbTechLayer* l = tech ? tech->findLayer(layer.c_str()) : nullptr;
+    if (l) {
+      const double f = tech->getDbUnitsPerMicron();
+      const odb::Rect want(static_cast<int>(std::lround(std::min(v[0], v[2]) * f)), static_cast<int>(std::lround(std::min(v[1], v[3]) * f)),
+                           static_cast<int>(std::lround(std::max(v[0], v[2]) * f)), static_cast<int>(std::lround(std::max(v[1], v[3]) * f)));
+      auto try_box = [&](odb::dbBox* b) {
+        if (set || b->isVia() || b->getTechLayer() != l || b->getLayerMask() != 0 || b->getBox() != want) return;
+        b->setLayerMask(static_cast<uint32_t>(m));
+        set = true;
+      };
+      if (in_obs) {
+        for (odb::dbBox* b : master->getObstructions()) try_box(b);
+      } else if (odb::dbMTerm* mt = master->findMTerm(pin.c_str())) {
+        for (odb::dbMPin* p : mt->getMPins())
+          for (odb::dbBox* b : p->getGeometry()) try_box(b);
+      }
+    }
+    ++out[set ? 0 : 1];
+  }
+  return out;
+}
+
+rust::Vec<uint64_t> lef_apply_macro_masks(const OdbDb& h, rust::Str lef_path) {
+  const auto r = fix_macro_rect_masks(h.db, s(lef_path));
+  rust::Vec<uint64_t> out;
+  out.push_back(r[0]);
+  out.push_back(r[1]);
+  return out;
+}
+
 void read_lef(const OdbDb& h, rust::Str lef_path) {
   odb::dbDatabase* db = h.db;
   std::string path = s(lef_path);
@@ -659,6 +762,7 @@ void read_lef(const OdbDb& h, rust::Str lef_path) {
   } else {
     reader.createLib(tech, base.c_str(), path.c_str());
   }
+  fix_macro_rect_masks(db, path);
 }
 void read_def(const OdbDb& h, rust::Str def_path, rust::Str mode) {
   odb::dbDatabase* db = h.db;
@@ -913,6 +1017,7 @@ void tech_and_lib_from_lef(const OdbDb& h, rust::Str tech_name, rust::Str lib_na
     throw std::runtime_error("vyges-opendb: could not create tech `" + s(tech_name) + "` from "
                              + s(lef_path));
   fix_min_cut_per_cut_class(h.db->findTech(s(tech_name).c_str()));
+  fix_macro_rect_masks(h.db, s(lef_path));
 }
 
 bool has_tech(const OdbDb& h, rust::Str name) {
@@ -930,6 +1035,7 @@ void lib_from_lef(const OdbDb& h, rust::Str lib_name, rust::Str tech_name, rust:
   if (!reader.createLib(t, s(lib_name).c_str(), s(lef_path).c_str()))
     throw std::runtime_error("vyges-opendb: could not create lib `" + s(lib_name) + "` from "
                              + s(lef_path));
+  fix_macro_rect_masks(h.db, s(lef_path));
 }
 
 void bump_master_create(const OdbDb& h, rust::Str name, int32_t width, int32_t height) {
@@ -2488,6 +2594,53 @@ rust::Vec<rust::String> special_sbox_record_nets(const OdbDb& h) {
       }
     }
   }
+  return out;
+}
+// Cell metal, placed, with the mask its LEF gives each box (`RECT MASK n`; 0 when none). A
+// multi-patterned layer's colours must agree with the cell's own: a routed wire that lands on a pin
+// takes the pin's mask, and wires near cell metal keep the same-mask spacing to it. One walk shared
+// by the records and their nets, so the two cannot drift.
+template <typename F>
+static void walk_inst_master_boxes(const OdbDb& h, F&& f) {
+  dbBlock* b = block_of(h);
+  if (!b) return;
+  for (odb::dbInst* inst : b->getInsts()) {
+    if (!inst->isPlaced()) continue;
+    const odb::dbTransform xform = inst->getTransform();
+    odb::dbMaster* m = inst->getMaster();
+    for (odb::dbMTerm* t : m->getMTerms()) {
+      odb::dbITerm* it = inst->getITerm(t);
+      odb::dbNet* net = it ? it->getNet() : nullptr;
+      for (odb::dbMPin* p : t->getMPins())
+        for (odb::dbBox* box : p->getGeometry()) {
+          if (!box->getTechLayer() || box->isVia()) continue;
+          f(box, xform, net, false);
+        }
+    }
+    for (odb::dbBox* box : m->getObstructions()) {
+      if (!box->getTechLayer() || box->isVia()) continue;
+      f(box, xform, nullptr, true);
+    }
+  }
+}
+rust::Vec<int64_t> inst_master_box_records(const OdbDb& h) {
+  rust::Vec<int64_t> out;
+  walk_inst_master_boxes(h, [&](odb::dbBox* box, const odb::dbTransform& xform, odb::dbNet*, bool obs) {
+    odb::Rect r = box->getBox();
+    xform.apply(r);
+    for (int64_t v : {static_cast<int64_t>(box->getTechLayer()->getNumber()), static_cast<int64_t>(r.xMin()),
+                      static_cast<int64_t>(r.yMin()), static_cast<int64_t>(r.xMax()), static_cast<int64_t>(r.yMax()),
+                      static_cast<int64_t>(box->getLayerMask()), static_cast<int64_t>(obs ? 1 : 0)}) {
+      out.push_back(v);
+    }
+  });
+  return out;
+}
+rust::Vec<rust::String> inst_master_box_nets(const OdbDb& h) {
+  rust::Vec<rust::String> out;
+  walk_inst_master_boxes(h, [&](odb::dbBox*, const odb::dbTransform&, odb::dbNet* net, bool) {
+    out.push_back(rust::String(net ? net->getName() : std::string()));
+  });
   return out;
 }
 // The layer mask of one non-via special box (dbBox::setLayerMask, which dbSBox inherits), addressed
