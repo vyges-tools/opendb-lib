@@ -56,7 +56,9 @@ rust::Vec<rust::String> observer_log_take(const OdbDb& db);
 // ---- open / read / write -----------------------------------------------------
 std::unique_ptr<OdbDb> open_db(rust::Str path);   // throws -> Rust Result
 void write_db(const OdbDb& db, rust::Str path);   // throws -> Rust Result
-void write_def(const OdbDb& db, rust::Str path);  // export the block to a DEF file (libodb v1; throws)
+void write_def(const OdbDb& db, rust::Str path);
+// A net's regular wiring as DEF text (what follows its connections), with or without its masks.
+rust::String net_wire_def_text(const OdbDb& db, rust::Str net, bool colour);  // export the block to a DEF file (libodb v1; throws)
 void read_def(const OdbDb& db, rust::Str def_path, rust::Str mode);  // import DEF / ApplyDEFTemplate (throws)
 
 // ---- read / inspect ----------------------------------------------------------
