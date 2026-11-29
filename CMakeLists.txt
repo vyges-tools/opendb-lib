@@ -47,6 +47,13 @@ endif()
 # (Versions mirrored in openroad-pin.yaml for the provenance manifest.)
 find_package(Boost REQUIRED COMPONENTS iostreams)  # iostreams (compiled) for gzipped LEF/DEF
 find_package(ZLIB  REQUIRED)
+# Upstream OpenROAD master (c27ce6ef00, 2026-11-20) includes zlib by its Bazel @zlib path,
+# "zlib/include/zlib.h" (lefzlib/defzlib). With system zlib that path does not exist, so a
+# generated forwarding header maps it back to <zlib.h>; refs that still say "zlib.h" are unaffected.
+set(ZLIB_SHIM_DIR "${CMAKE_CURRENT_BINARY_DIR}/zlib-shim")
+foreach(h zlib.h zconf.h)
+  file(WRITE "${ZLIB_SHIM_DIR}/zlib/include/${h}" "#pragma once\n#include <${h}>\n")
+endforeach()
 
 include(FetchContent)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)      # build the fetched deps static
@@ -110,7 +117,7 @@ add_library(odb STATIC ${DB_SRC} ${UTL_SRC} ${IO_SRC} ${LINT_SRC}
             ${BISON_lef_parser_OUTPUT_SOURCE} ${BISON_def_parser_OUTPUT_SOURCE})
 # internal 3dblox headers (checker.h) + our own src/, for LINT_SRC only — PRIVATE, so nothing
 # downstream inherits a dependency on odb's internal layout.
-target_include_directories(odb PRIVATE "${ODB}/3dblox" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(odb PRIVATE "${ODB}/3dblox" "${CMAKE_CURRENT_SOURCE_DIR}/src" "${ZLIB_SHIM_DIR}")
 target_include_directories(odb PUBLIC
   "${OR_PKG}/odb/include"
   "${OR_PKG}/utl/include"
