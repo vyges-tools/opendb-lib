@@ -5,7 +5,7 @@
   "scope": "all",
   "class_count": 123,
   "method_count": 2725,
-  "bridged_count": 2172,
+  "bridged_count": 2173,
   "classes": [
     {
       "name": "dbAccessPoint",
@@ -30690,7 +30690,7 @@
           ],
           "const": false,
           "kind": "other",
-          "bridged": false
+          "bridged": true
         },
         {
           "name": "attach",
