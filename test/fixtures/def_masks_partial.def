@@ -1,0 +1,34 @@
+VERSION 5.8 ;
+DIVIDERCHAR "/" ;
+BUSBITCHARS "[]" ;
+DESIGN def_masks_partial ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 2000 2000 ) ;
+TRACKS Y 50 DO 20 STEP 100 LAYER M1 ;
+TRACKS X 50 DO 20 STEP 100 LAYER M2 ;
+NONDEFAULTRULES 1 ;
+- wide
+  + LAYER M1 WIDTH 100 SPACING 50
+  + LAYER M2 WIDTH 100 SPACING 50 ;
+END NONDEFAULTRULES
+NETS 7 ;
+- point
+  + ROUTED M1 ( 50 50 ) MASK 1 ( 450 * ) ( 950 * ) MASK 2 ( 1450 * ) MASK 2 ( 1850 * ) ;
+- path
+  + ROUTED M1 ( 50 250 ) MASK 1 ( 450 * )
+  NEW M2 ( 450 250 ) ( * 850 )
+  NEW M1 ( 1200 250 ) RECT ( -25 -25 25 25 ) ;
+- patch
+  + ROUTED M1 ( 50 450 ) MASK 2 RECT ( -25 -25 25 25 ) ( 450 * ) ;
+- via
+  + ROUTED M1 ( 50 650 ) MASK 1 ( 450 * ) MASK 121 V12 ( * 850 )
+  NEW M1 ( 850 650 ) ( 1250 * ) V12 ;
+- ext
+  + ROUTED M1 ( 50 1050 0 ) MASK 2 ( 450 * 0 ) ( 850 * 25 ) ;
+- virtual
+  + ROUTED M1 ( 50 1250 ) MASK 1 ( 450 * ) VIRTUAL ( 850 1250 ) ( 1250 * ) ;
+- ruled + NONDEFAULTRULE wide
+  + ROUTED M1 ( 50 1450 ) MASK 1 ( 100 * ) ( 150 * ) ( 200 * ) ( 250 * ) ( 300 * ) ( 350 * ) ( 400 * ) ( 450 * ) ( 500 * ) ( 550 * ) ( 600 * ) ( 650 * ) ( 700 * ) ( 750 * ) ( 800 * ) ( 850 * ) ( 900 * ) ( 950 * ) MASK 2 ( 1500 * )
+  NEW M2 TAPER ( 1500 1450 ) ( * 1650 ) ;
+END NETS
+END DESIGN

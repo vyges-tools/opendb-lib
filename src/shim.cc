@@ -971,6 +971,152 @@ void read_lef(const OdbDb& h, rust::Str lef_path) {
   }
   fix_macro_rect_masks(db, path);
 }
+// ── a DEF MASK belongs to one shape ────────────────────────────────────────
+// The rule, as DEF 5.8 writes regular wiring: `MASK n` is the mask of the one point, via or patch it
+// precedes; a shape with none has no mask. The db keeps a wire's colour as a state that holds until
+// it is changed, and upstream's DEF reader (the pinned odb) sets that state at each MASK and never
+// takes it back, but for the metal colour after a technology via. So a mask runs on into every later
+// shape of the net that has none: the next point, the next path on another layer, the next via.
+// The fix encodes the wiring of each net that carries a colour again, with each mask set before its
+// shape and cleared after it. Public odb API only. Pinned by tests/def_partial_masks.rs.
+
+// The colour ops' numbers in the wire's op stream (`dbWire::getOpcode`, low five bits): upstream's
+// decoder consumes them, so only the stream tells `MASK 1 ( a ) MASK 1 ( b )` from `MASK 1 ( a ) ( b )`.
+static constexpr int kWireOpMask = 0x1f, kWireOpColor = 16, kWireOpViaColor = 17;
+
+// One wire, encoded again with its masks one shape long. Throws on an op the DEF reader does not
+// make, before the wire is touched.
+static void wire_masks_per_shape(odb::dbWire* w) {
+  struct Item {
+    odb::dbWireDecoder::OpCode op;
+    odb::dbTechLayer* layer = nullptr;
+    odb::dbTechLayerRule* rule = nullptr;
+    odb::dbWireType type = odb::dbWireType::NONE;
+    odb::dbTechVia* tech_via = nullptr;
+    odb::dbVia* via = nullptr;
+    int id = 0, junction = 0, a = 0, b = 0, c = 0, d = 0;
+    int colour = 0, via_colour = 0;
+  };
+  std::vector<Item> items;
+  odb::dbWireDecoder d;
+  d.begin(w);
+  int at = 0;  // the next entry of the op stream not looked at yet
+  for (auto op = d.next(); op != odb::dbWireDecoder::END_DECODE; op = d.next()) {
+    Item it;
+    it.op = op;
+    it.id = d.getJunctionId();
+    for (; at <= it.id; ++at) {
+      const int code = w->getOpcode(at) & kWireOpMask;
+      if (code == kWireOpColor) it.colour = w->getData(at);
+      if (code == kWireOpViaColor) it.via_colour = w->getData(at);
+    }
+    switch (op) {
+      case odb::dbWireDecoder::PATH:
+      case odb::dbWireDecoder::VWIRE:
+        it.layer = d.getLayer();
+        it.type = d.getWireType();
+        if (op == odb::dbWireDecoder::VWIRE) it.junction = d.getJunctionValue();
+        break;
+      case odb::dbWireDecoder::RULE:
+        // the path's own rule, straight after it; a later one repeats it
+        if (!items.empty() && (items.back().op == odb::dbWireDecoder::PATH || items.back().op == odb::dbWireDecoder::VWIRE))
+          items.back().rule = d.getRule();
+        continue;
+      case odb::dbWireDecoder::POINT:
+        d.getPoint(it.a, it.b);
+        break;
+      case odb::dbWireDecoder::POINT_EXT:
+        d.getPoint(it.a, it.b, it.c);
+        break;
+      case odb::dbWireDecoder::VIA:
+        it.via = d.getVia();
+        break;
+      case odb::dbWireDecoder::TECH_VIA:
+        it.tech_via = d.getTechVia();
+        break;
+      case odb::dbWireDecoder::RECT:
+        d.getRect(it.a, it.b, it.c, it.d);
+        break;
+      default:
+        throw std::runtime_error("vyges-opendb: net " + w->getNet()->getName() + ": wiring op "
+                                 + std::to_string(static_cast<int>(op)) + " is not one the DEF reader makes");
+    }
+    items.push_back(it);
+  }
+  odb::dbWireEncoder enc;
+  enc.begin(w);
+  std::map<int, int> junction;  // an entry's number in the old stream -> in the new one
+  for (const Item& it : items) {
+    const bool metal = it.op == odb::dbWireDecoder::POINT || it.op == odb::dbWireDecoder::POINT_EXT || it.op == odb::dbWireDecoder::RECT;
+    const bool via = it.op == odb::dbWireDecoder::VIA || it.op == odb::dbWireDecoder::TECH_VIA;
+    if (metal && it.colour) enc.setColor(static_cast<uint8_t>(it.colour));
+    if (via && it.via_colour)
+      enc.setViaColor((it.via_colour >> 4) & 3, (it.via_colour >> 2) & 3, it.via_colour & 3);
+    switch (it.op) {
+      case odb::dbWireDecoder::PATH:
+        if (it.rule) enc.newPath(it.layer, it.type, it.rule); else enc.newPath(it.layer, it.type);
+        break;
+      case odb::dbWireDecoder::VWIRE: {
+        const int j = junction.at(it.junction);
+        if (it.rule) enc.newPathVirtualWire(j, it.layer, it.type, it.rule); else enc.newPathVirtualWire(j, it.layer, it.type);
+        break;
+      }
+      case odb::dbWireDecoder::POINT:
+        junction[it.id] = enc.addPoint(it.a, it.b);
+        break;
+      case odb::dbWireDecoder::POINT_EXT:
+        junction[it.id] = enc.addPoint(it.a, it.b, it.c, 0);
+        break;
+      case odb::dbWireDecoder::VIA:
+        junction[it.id] = enc.addVia(it.via);
+        break;
+      case odb::dbWireDecoder::TECH_VIA:
+        junction[it.id] = enc.addTechVia(it.tech_via);
+        break;
+      default:  // RECT: the only other op kept above
+        enc.addRect(it.a, it.b, it.c, it.d);
+        break;
+    }
+    if (metal && it.colour) enc.clearColor();
+    if (via && it.via_colour) enc.clearViaColor();
+  }
+  enc.end();
+}
+
+// A wire's op stream, to tell a wire this read made from one that was there before it.
+static std::vector<int> wire_stream(odb::dbWire* w) {
+  std::vector<int> out;
+  odb::dbWireDecoder d;
+  int at = 0;
+  d.begin(w);
+  for (auto op = d.next(); op != odb::dbWireDecoder::END_DECODE; op = d.next())
+    for (; at <= d.getJunctionId(); ++at) {
+      out.push_back(w->getOpcode(at));
+      out.push_back(w->getData(at));
+    }
+  return out;
+}
+
+// The coloured wires of the block's regular nets, by net id, with their streams.
+static std::map<uint32_t, std::vector<int>> coloured_wires(dbBlock* b) {
+  std::map<uint32_t, std::vector<int>> out;
+  if (!b) return out;
+  for (dbNet* net : b->getNets())
+    if (net->getWire() && wire_has_colour(net->getWire())) out[net->getId()] = wire_stream(net->getWire());
+  return out;
+}
+
+static void fix_def_mask_carry(dbBlock* b, const std::map<uint32_t, std::vector<int>>& before) {
+  if (!b) return;
+  for (dbNet* net : b->getNets()) {
+    odb::dbWire* w = net->getWire();
+    if (!w || !wire_has_colour(w)) continue;
+    const auto had = before.find(net->getId());
+    if (had != before.end() && had->second == wire_stream(w)) continue;
+    wire_masks_per_shape(w);
+  }
+}
+
 void read_def(const OdbDb& h, rust::Str def_path, rust::Str mode) {
   odb::dbDatabase* db = h.db;
   std::string ms = s(mode);
@@ -991,8 +1137,11 @@ void read_def(const OdbDb& h, rust::Str def_path, rust::Str mode) {
   for (odb::dbLib* lib : db->getLibs()) {
     libs.push_back(lib);
   }
+  // a wire that was there before (an update of a design) already holds its colours as the db means them
+  const auto before = coloured_wires(chip->getBlock());
   odb::defin reader(db, const_cast<utl::Logger*>(&h.logger), m);
   reader.readChip(libs, s(def_path).c_str(), chip);
+  fix_def_mask_carry(chip->getBlock(), before);
 }
 void place_bterm(const OdbDb& h, rust::Str bterm, rust::Str layer, int32_t x1, int32_t y1,
                  int32_t x2, int32_t y2) {
