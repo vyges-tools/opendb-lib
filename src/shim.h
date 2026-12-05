@@ -912,6 +912,10 @@ uint32_t net_get_id(const OdbDb& db, rust::Str net);
 rust::Vec<std::int64_t> net_iterm_places(const OdbDb& db, rust::Str net);
 // Every net's database id, in the block's net order (`getNets()`, as the block's net names list).
 rust::Vec<uint32_t> block_net_ids(const OdbDb& db);
+// Per instance named, in the order given: flags (1 = do-not-touch, 2 = fixed, 4 = no such
+// instance), the number of terminals, then each terminal's id in its master's pin order
+// (`dbMaster::getMTerms`). One lookup by name per instance, not one per terminal.
+rust::Vec<uint32_t> insts_iterm_ids(const OdbDb& db, rust::Slice<const rust::String> insts);
 
 // Create a block terminal on a net. Named separately from the net because they usually differ.
 void bterm_create(const OdbDb& db, rust::Str net, rust::Str name);

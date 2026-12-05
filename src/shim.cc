@@ -5249,6 +5249,27 @@ rust::Vec<uint32_t> block_net_ids(const OdbDb& h) {
   }
   return out;
 }
+rust::Vec<uint32_t> insts_iterm_ids(const OdbDb& h, rust::Slice<const rust::String> insts) {
+  rust::Vec<uint32_t> out;
+  dbBlock* b = block_of(h);
+  for (const rust::String& name : insts) {
+    odb::dbInst* i = b ? b->findInst(std::string(name).c_str()) : nullptr;
+    if (!i) {
+      out.push_back(4);
+      out.push_back(0);
+      continue;
+    }
+    out.push_back((i->isDoNotTouch() ? 1u : 0u) | (i->isFixed() ? 2u : 0u));
+    odb::dbMaster* m = i->getMaster();
+    out.push_back(m->getMTermCount());
+    // the master's pin order, the order its pin names are listed in
+    for (odb::dbMTerm* t : m->getMTerms()) {
+      odb::dbITerm* it = i->getITerm(t);
+      out.push_back(it ? it->getId() : 0);
+    }
+  }
+  return out;
+}
 uint32_t inst_get_id(const OdbDb& h, rust::Str inst) {
   dbBlock* b = require_block(h);
   odb::dbInst* i = b->findInst(s(inst).c_str());
