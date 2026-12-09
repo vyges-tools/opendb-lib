@@ -133,7 +133,6 @@ jobs:
             "deps_from_source": { "fmt": "$FMT", "abseil": "$ABSL", "spdlog": "$SPD" },
             "fixes": ["OpenROAD#12176: LEF58_MINIMUMCUT per CUTCLASS reads back per-cut-class (in our LEF read, not a source patch; see README)",
                       "carried: macro PIN and OBS RECT masks read from LEF (in our LEF read; see README)",
-                      "OpenROAD#12271: a coloured net's wiring written to DEF with every mask (in our DEF write; see README)",
                       "carried: a DEF wiring MASK stays on the one shape it precedes (in our DEF read; see README)"],
             "static": ["libodb", "fmt", "spdlog", "abseil"],
             "dynamic": ["glibc", "libstdc++", "zlib"]

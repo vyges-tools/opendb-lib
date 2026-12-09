@@ -191,6 +191,7 @@ rust::Vec<rust::String> all_net_get_b_terms(const OdbDb& h, rust::Str net) { rus
 rust::String net_get1st_b_term(const OdbDb& h, rust::Str net) { auto* p = gen_net(h, net); if (!p) return rust::String(); auto* t = p->get1stBTerm(); return t ? rust::String(t->getConstName()) : rust::String(); }
 std::size_t num_net_get_s_wires(const OdbDb& h, rust::Str net) { auto* p = gen_net(h, net); return p ? p->getSWires().size() : 0; }
 bool net_is_connected_by_abutment(const OdbDb& h, rust::Str net) { auto* p = gen_net(h, net); return p ? p->isConnectedByAbutment() : false; }
+bool net_needs_signal_routing(const OdbDb& h, rust::Str net) { auto* p = gen_net(h, net); return p ? p->needsSignalRouting() : false; }
 bool net_is_i_o(const OdbDb& h, rust::Str net) { auto* p = gen_net(h, net); return p ? p->isIO() : false; }
 bool net_is_wild_connected(const OdbDb& h, rust::Str net) { auto* p = gen_net(h, net); return p ? p->isWildConnected() : false; }
 float net_get_gndc_calib_factor(const OdbDb& h, rust::Str net) { auto* p = gen_net(h, net); return p ? p->getGndcCalibFactor() : 0.0f; }
@@ -493,6 +494,7 @@ rust::String guide_get_via_layer(const OdbDb& h, rust::Str net, std::size_t idx)
 bool guide_is_congested(const OdbDb& h, rust::Str net, std::size_t idx) { auto* p = gen_guide(h, net, idx); return p ? p->isCongested() : false; }
 bool guide_is_jumper(const OdbDb& h, rust::Str net, std::size_t idx) { auto* p = gen_guide(h, net, idx); return p ? p->isJumper() : false; }
 bool guide_is_connected_to_term(const OdbDb& h, rust::Str net, std::size_t idx) { auto* p = gen_guide(h, net, idx); return p ? p->isConnectedToTerm() : false; }
+bool guide_is_from_detailed_route(const OdbDb& h, rust::Str net, std::size_t idx) { auto* p = gen_guide(h, net, idx); return p ? p->isFromDetailedRoute() : false; }
 rust::String gcell_get_block(const OdbDb& h) { auto* p = gen_gcellgrid(h); if (!p) return rust::String(); auto* t = p->getBlock(); return t ? rust::String(t->getConstName()) : rust::String(); }
 int32_t gcell_get_num_grid_patterns_x(const OdbDb& h) { auto* p = gen_gcellgrid(h); return p ? p->getNumGridPatternsX() : 0; }
 int32_t gcell_get_num_grid_patterns_y(const OdbDb& h) { auto* p = gen_gcellgrid(h); return p ? p->getNumGridPatternsY() : 0; }
@@ -507,7 +509,7 @@ bool wire_has_normalized_connectivity(const OdbDb& h, rust::Str net) { auto* p =
 uint32_t wire_length(const OdbDb& h, rust::Str net) { auto* p = gen_wire(h, net); return p ? p->length() : 0; }
 uint32_t wire_count(const OdbDb& h, rust::Str net) { auto* p = gen_wire(h, net); return p ? p->count() : 0; }
 uint32_t wire_get_term_shape_junction_id(const OdbDb& h, rust::Str net, int32_t term_id) { auto* p = gen_wire(h, net); return p ? p->getTermShapeJunctionId(term_id) : uint32_t{}; }
-int32_t wire_get_data(const OdbDb& h, rust::Str net, int32_t n) { auto* p = gen_wire(h, net); return p ? p->getData(n) : int32_t{}; }
+int32_t wire_get_data(const OdbDb& h, rust::Str net, int32_t idx) { auto* p = gen_wire(h, net); return p ? p->getData(idx) : int32_t{}; }
 bool fill_needs_o_p_c(const OdbDb& h, std::size_t idx) { auto* p = gen_fill(h, idx); return p ? p->needsOPC() : false; }
 uint32_t fill_mask_number(const OdbDb& h, std::size_t idx) { auto* p = gen_fill(h, idx); return p ? p->maskNumber() : 0; }
 rust::String fill_get_tech_layer(const OdbDb& h, std::size_t idx) { auto* p = gen_fill(h, idx); if (!p) return rust::String(); auto* t = p->getTechLayer(); return t ? rust::String(t->getConstName()) : rust::String(); }
@@ -1103,6 +1105,8 @@ bool cornerspacingrule_is_except_notch_length_valid(const OdbDb& h, rust::Str la
 bool cornerspacingrule_is_except_same_net(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_cornerspacingrule(h, layer, idx); return p ? p->isExceptSameNet() : false; }
 bool cornerspacingrule_is_except_same_metal(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_cornerspacingrule(h, layer, idx); return p ? p->isExceptSameMetal() : false; }
 bool cornerspacingrule_is_corner_to_corner(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_cornerspacingrule(h, layer, idx); return p ? p->isCornerToCorner() : false; }
+bool cornerspacingrule_is_aligned_only(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_cornerspacingrule(h, layer, idx); return p ? p->isAlignedOnly() : false; }
+bool cornerspacingrule_is_check_implant_group_only(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_cornerspacingrule(h, layer, idx); return p ? p->isCheckImplantGroupOnly() : false; }
 rust::String cornerspacingrule_get_type(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_cornerspacingrule(h, layer, idx); return p ? rust::String(corner_spacing_type_str(p->getType())) : rust::String(); }
 rust::Vec<int32_t> cornerspacingrule_get_spacing_table(const OdbDb& h, rust::Str layer, std::size_t idx) { rust::Vec<int32_t> out; std::vector<std::pair<int, int>> v; auto* p = gen_cornerspacingrule(h, layer, idx); if (p) { p->getSpacingTable(v); for (auto& [a, b] : v) { out.push_back(a); out.push_back(b); } } return out; }
 rust::Vec<int32_t> cornerspacingrule_get_width_table(const OdbDb& h, rust::Str layer, std::size_t idx) { rust::Vec<int32_t> out; std::vector<int> v; auto* p = gen_cornerspacingrule(h, layer, idx); if (p) { p->getWidthTable(v); for (int x : v) out.push_back(x); } return out; }
@@ -1150,6 +1154,8 @@ uint32_t v54mincutrule_get_length_for_cuts_length(const OdbDb& h, rust::Str laye
 uint32_t v54mincutrule_get_length_for_cuts_distance(const OdbDb& h, rust::Str layer, std::size_t idx) { uint32_t v0 = 0; uint32_t v1 = 0; auto* p = gen_v54mincutrule(h, layer, idx); if (p) p->getLengthForCuts(v0, v1); return v1; }
 rust::String maxspacingrule_get_cut_class(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_maxspacingrule(h, layer, idx); return p ? rust::String(p->getCutClass()) : rust::String(); }
 int32_t maxspacingrule_get_max_spacing(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_maxspacingrule(h, layer, idx); return p ? p->getMaxSpacing() : 0; }
+int32_t maxspacingrule_get_width(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_maxspacingrule(h, layer, idx); return p ? p->getWidth() : 0; }
+int32_t maxspacingrule_get_length(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_maxspacingrule(h, layer, idx); return p ? p->getLength() : 0; }
 bool maxspacingrule_has_cut_class(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_maxspacingrule(h, layer, idx); return p ? p->hasCutClass() : false; }
 int32_t twowiresforbiddenrule_get_min_spacing(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_twowiresforbiddenrule(h, layer, idx); return p ? p->getMinSpacing() : 0; }
 int32_t twowiresforbiddenrule_get_max_spacing(const OdbDb& h, rust::Str layer, std::size_t idx) { auto* p = gen_twowiresforbiddenrule(h, layer, idx); return p ? p->getMaxSpacing() : 0; }

@@ -194,6 +194,7 @@ mod ffi_gen {
         fn net_get1st_b_term(db: &OdbDb, net: &str) -> String;
         fn num_net_get_s_wires(db: &OdbDb, net: &str) -> usize;
         fn net_is_connected_by_abutment(db: &OdbDb, net: &str) -> bool;
+        fn net_needs_signal_routing(db: &OdbDb, net: &str) -> bool;
         fn net_is_i_o(db: &OdbDb, net: &str) -> bool;
         fn net_is_wild_connected(db: &OdbDb, net: &str) -> bool;
         fn net_get_gndc_calib_factor(db: &OdbDb, net: &str) -> f32;
@@ -496,6 +497,7 @@ mod ffi_gen {
         fn guide_is_congested(db: &OdbDb, net: &str, idx: usize) -> bool;
         fn guide_is_jumper(db: &OdbDb, net: &str, idx: usize) -> bool;
         fn guide_is_connected_to_term(db: &OdbDb, net: &str, idx: usize) -> bool;
+        fn guide_is_from_detailed_route(db: &OdbDb, net: &str, idx: usize) -> bool;
         fn gcell_get_block(db: &OdbDb) -> String;
         fn gcell_get_num_grid_patterns_x(db: &OdbDb) -> i32;
         fn gcell_get_num_grid_patterns_y(db: &OdbDb) -> i32;
@@ -510,7 +512,7 @@ mod ffi_gen {
         fn wire_length(db: &OdbDb, net: &str) -> u32;
         fn wire_count(db: &OdbDb, net: &str) -> u32;
         fn wire_get_term_shape_junction_id(db: &OdbDb, net: &str, term_id: i32) -> u32;
-        fn wire_get_data(db: &OdbDb, net: &str, n: i32) -> i32;
+        fn wire_get_data(db: &OdbDb, net: &str, idx: i32) -> i32;
         fn fill_needs_o_p_c(db: &OdbDb, idx: usize) -> bool;
         fn fill_mask_number(db: &OdbDb, idx: usize) -> u32;
         fn fill_get_tech_layer(db: &OdbDb, idx: usize) -> String;
@@ -1106,6 +1108,8 @@ mod ffi_gen {
         fn cornerspacingrule_is_except_same_net(db: &OdbDb, layer: &str, idx: usize) -> bool;
         fn cornerspacingrule_is_except_same_metal(db: &OdbDb, layer: &str, idx: usize) -> bool;
         fn cornerspacingrule_is_corner_to_corner(db: &OdbDb, layer: &str, idx: usize) -> bool;
+        fn cornerspacingrule_is_aligned_only(db: &OdbDb, layer: &str, idx: usize) -> bool;
+        fn cornerspacingrule_is_check_implant_group_only(db: &OdbDb, layer: &str, idx: usize) -> bool;
         fn cornerspacingrule_get_type(db: &OdbDb, layer: &str, idx: usize) -> String;
         fn cornerspacingrule_get_spacing_table(db: &OdbDb, layer: &str, idx: usize) -> Vec<i32>;
         fn cornerspacingrule_get_width_table(db: &OdbDb, layer: &str, idx: usize) -> Vec<i32>;
@@ -1153,6 +1157,8 @@ mod ffi_gen {
         fn v54mincutrule_get_length_for_cuts_distance(db: &OdbDb, layer: &str, idx: usize) -> u32;
         fn maxspacingrule_get_cut_class(db: &OdbDb, layer: &str, idx: usize) -> String;
         fn maxspacingrule_get_max_spacing(db: &OdbDb, layer: &str, idx: usize) -> i32;
+        fn maxspacingrule_get_width(db: &OdbDb, layer: &str, idx: usize) -> i32;
+        fn maxspacingrule_get_length(db: &OdbDb, layer: &str, idx: usize) -> i32;
         fn maxspacingrule_has_cut_class(db: &OdbDb, layer: &str, idx: usize) -> bool;
         fn twowiresforbiddenrule_get_min_spacing(db: &OdbDb, layer: &str, idx: usize) -> i32;
         fn twowiresforbiddenrule_get_max_spacing(db: &OdbDb, layer: &str, idx: usize) -> i32;
@@ -1612,6 +1618,8 @@ pub use ffi_gen::{
     cornerspacingrule_get_type,
     cornerspacingrule_get_width_table,
     cornerspacingrule_get_within,
+    cornerspacingrule_is_aligned_only,
+    cornerspacingrule_is_check_implant_group_only,
     cornerspacingrule_is_corner_only,
     cornerspacingrule_is_corner_to_corner,
     cornerspacingrule_is_edge_length_valid,
@@ -1810,6 +1818,7 @@ pub use ffi_gen::{
     guide_get_via_layer,
     guide_is_congested,
     guide_is_connected_to_term,
+    guide_is_from_detailed_route,
     guide_is_jumper,
     inst_get_block,
     inst_get_child,
@@ -2033,7 +2042,9 @@ pub use ffi_gen::{
     master_is_sequential,
     master_is_special_power,
     maxspacingrule_get_cut_class,
+    maxspacingrule_get_length,
     maxspacingrule_get_max_spacing,
+    maxspacingrule_get_width,
     maxspacingrule_has_cut_class,
     mincutrule_get_area,
     mincutrule_get_area_within_dist,
@@ -2189,6 +2200,7 @@ pub use ffi_gen::{
     net_is_spef,
     net_is_wild_connected,
     net_max_internal_cap_num,
+    net_needs_signal_routing,
     nth_block_get_b_terms,
     nth_block_get_children,
     nth_block_get_component_mask_shift,

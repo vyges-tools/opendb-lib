@@ -48,7 +48,6 @@ void net_set_spef(const OdbDb& db, rust::Str net, bool value);
 void net_set_do_not_touch(const OdbDb& db, rust::Str net, bool v);
 void net_set_special(const OdbDb& db, rust::Str net);
 void net_clear_special(const OdbDb& db, rust::Str net);
-void net_set_i_oflag(const OdbDb& db, rust::Str net);
 void net_set_wild_connected(const OdbDb& db, rust::Str net);
 void net_clear_wild_connected(const OdbDb& db, rust::Str net);
 void net_set_gndc_calib_factor(const OdbDb& db, rust::Str net, float gndc_calib);
@@ -153,6 +152,7 @@ void obs_set_is_system_reserved(const OdbDb& db, std::size_t idx, bool is_system
 void swire_set_wire_type(const OdbDb& db, rust::Str net, std::size_t idx, rust::Str a0);
 void guide_set_is_jumper(const OdbDb& db, rust::Str net, std::size_t idx, bool jumper);
 void guide_set_is_connected_to_term(const OdbDb& db, rust::Str net, std::size_t idx, bool is_connected);
+void guide_set_is_from_detailed_route(const OdbDb& db, rust::Str net, std::size_t idx, bool from_detailed_route);
 void gcell_set_capacity(const OdbDb& db, rust::Str layer, uint32_t x_idx, uint32_t y_idx, float capacity);
 void gcell_set_usage(const OdbDb& db, rust::Str layer, uint32_t x_idx, uint32_t y_idx, float a3);
 void wire_set_normalized_connectivity(const OdbDb& db, rust::Str net, bool normalized_connectivity);
@@ -476,6 +476,8 @@ void cornerspacingrule_set_except_notch_length_valid(const OdbDb& db, rust::Str 
 void cornerspacingrule_set_except_same_net(const OdbDb& db, rust::Str layer, std::size_t idx, bool except_same_net);
 void cornerspacingrule_set_except_same_metal(const OdbDb& db, rust::Str layer, std::size_t idx, bool except_same_metal);
 void cornerspacingrule_set_corner_to_corner(const OdbDb& db, rust::Str layer, std::size_t idx, bool corner_to_corner);
+void cornerspacingrule_set_aligned_only(const OdbDb& db, rust::Str layer, std::size_t idx, bool aligned_only);
+void cornerspacingrule_set_check_implant_group_only(const OdbDb& db, rust::Str layer, std::size_t idx, bool check_implant_group_only);
 void minsteprule_set_min_step_length(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t min_step_length);
 void minsteprule_set_max_edges(const OdbDb& db, rust::Str layer, std::size_t idx, uint32_t max_edges);
 void minsteprule_set_min_adj_length1(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t min_adj_length1);
@@ -514,6 +516,8 @@ void v54mincutrule_set_cut_distance(const OdbDb& db, rust::Str layer, std::size_
 void v54mincutrule_set_length_for_cuts(const OdbDb& db, rust::Str layer, std::size_t idx, uint32_t length, uint32_t distance);
 void maxspacingrule_set_cut_class(const OdbDb& db, rust::Str layer, std::size_t idx, rust::Str cut_class);
 void maxspacingrule_set_max_spacing(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t max_spacing);
+void maxspacingrule_set_width(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t width);
+void maxspacingrule_set_length(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t length);
 void twowiresforbiddenrule_set_min_spacing(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t min_spacing);
 void twowiresforbiddenrule_set_max_spacing(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t max_spacing);
 void twowiresforbiddenrule_set_min_span_length(const OdbDb& db, rust::Str layer, std::size_t idx, int32_t min_span_length);

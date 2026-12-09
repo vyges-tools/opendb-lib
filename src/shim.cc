@@ -566,18 +566,13 @@ rust::String nth_net_bterm(const OdbDb& h, rust::Str net, std::size_t i) {
   }
   return rust::String();
 }
-// ── coloured regular wiring in DEF ─────────────────────────────────────────
-// The rule, as DEF 5.8 writes regular wiring: after a path's first point, each point, via and patch
-// may carry the mask of the shape it adds: `[MASK n] ( x y [ext] )`, `[MASK tcb] via`,
-// `[MASK n] RECT ( dx1 dy1 dx2 dy2 )`. upstream's DEF writer (the pinned odb) gets three of these
-// wrong (OpenROAD #12271): a coloured patch comes out `RECT MASK <raw byte>` (the colour streamed as
-// a char, and after RECT), which read_def rejects; a point's mask is written only on every other
-// point and never on a point with an extension, so colours are lost; and the mask is glued to the
-// previous `)`. The fix writes the wiring of every net that carries a colour again, from the db,
-// with this writer, and puts it in place of upstream's text for that net; a net with no colour is
-// left exactly as upstream wrote it. Public odb API only, no upstream source changed. Same result as
-// the fix patch we carry in the -vyges OpenROAD build (upstream-fix 0018).
-// Pinned by tests/def_wire_masks.rs.
+// ── coloured regular wiring ────────────────────────────────────────────────
+// Whether any shape of a wire carries a mask (a metal colour or a via colour). Used by the
+// read-side fix below (`fix_def_mask_carry`). DEF WRITING of coloured wiring is upstream's own
+// writer, unpatched: the pinned odb writes every mask (`MASK n` before a point after a path's
+// first, `MASK tcb` before a via, `MASK n RECT` for a patch), which our former rewrite of a
+// coloured net's text (`fix_def_coloured_wiring`, retired at the b6cfa691 pin) used to supply.
+// Pinned byte for byte by tests/def_wire_masks.rs.
 static bool wire_has_colour(odb::dbWire* w) {
   odb::dbWireDecoder d;
   for (d.begin(w);;) {
@@ -587,190 +582,6 @@ static bool wire_has_colour(odb::dbWire* w) {
   }
 }
 
-// The DEF text of a net's regular wiring, exactly what follows its connections and properties up
-// to the first trailing property: "\n      + ROUTED M1 ( x y ) ..." (empty without a wire).
-// `colour` false drops every mask (the form upstream writes for an uncoloured net).
-static std::string wire_def_text(odb::dbNet* net, bool colour) {
-  odb::dbWire* w = net->getWire();
-  if (!w) return std::string();
-  odb::dbTechNonDefaultRule* ndr = net->getNonDefaultRule();
-  std::string o;
-  odb::dbWireDecoder d;
-  odb::dbWireType prev_type = odb::dbWireType::NONE;
-  int points = 0, paths = 0, px = 0, py = 0, prev_junction = -1;
-  bool have_prev = false, virtual_next = false;
-  const auto n = [](int v) { return std::to_string(v); };
-  // DEF distances are the block's DEF units, as upstream scales them (truncating)
-  odb::dbBlock* blk = net->getBlock();
-  const double f = static_cast<double>(blk->getDefUnits()) / static_cast<double>(blk->getDbUnitsPerMicron());
-  const auto dd = [f](int v) { return static_cast<int>(static_cast<double>(v) * f); };
-  const auto wrap = [&]() {
-    if ((++points & 7) == 0) o += "\n    ";
-  };
-  for (d.begin(w);;) {
-    const odb::dbWireDecoder::OpCode op = d.next();
-    const std::optional<uint8_t> c = colour ? d.getColor() : std::nullopt;
-    const std::optional<odb::dbWireDecoder::ViaColor> vc = colour ? d.getViaColor() : std::nullopt;
-    switch (op) {
-      case odb::dbWireDecoder::PATH:
-      case odb::dbWireDecoder::SHORT:
-      case odb::dbWireDecoder::VWIRE:
-      case odb::dbWireDecoder::JUNCTION: {
-        // a virtual wire back to the junction just left continues the path with a VIRTUAL point
-        if (op == odb::dbWireDecoder::VWIRE && d.getJunctionValue() == prev_junction) {
-          virtual_next = true;
-          break;
-        }
-        odb::dbWireType t = d.getWireType();
-        if (net->getWireType() == odb::dbWireType::FIXED) t = odb::dbWireType::FIXED;
-        o += (paths == 0 || t != prev_type) ? std::string("\n      + ") + t.getString() + " " : std::string("\n      NEW ");
-        o += d.getLayer()->getName();
-        if (ndr && d.peek() != odb::dbWireDecoder::RULE) o += " TAPER";
-        prev_type = t;
-        points = 0;
-        prev_junction = -1;
-        virtual_next = false;
-        ++paths;
-        break;
-      }
-      case odb::dbWireDecoder::POINT:
-      case odb::dbWireDecoder::POINT_EXT: {
-        int x, y, e = 0;
-        const bool ext = op == odb::dbWireDecoder::POINT_EXT;
-        if (ext) d.getPoint(x, y, e); else d.getPoint(x, y);
-        x = dd(x);
-        y = dd(y);
-        e = dd(e);
-        wrap();
-        if (virtual_next) {
-          o += " VIRTUAL ( " + n(x) + " " + n(y) + " )";
-          virtual_next = false;
-        } else {
-          const std::string tail = ext ? " " + n(e) + " )" : std::string(" )");
-          std::string pt;
-          if (points == 1 || !have_prev) pt = " ( " + n(x) + " " + n(y) + tail;
-          else if (ext && x == px && y == py) pt = " ( * *" + tail;
-          else if (x == px) pt = " ( * " + n(y) + tail;
-          else if (y == py) pt = " ( " + n(x) + " *" + tail;
-          if (points > 1 && c && !pt.empty()) o += " MASK " + n(*c);
-          o += pt;
-        }
-        px = x;
-        py = y;
-        have_prev = true;
-        prev_junction = d.getJunctionId();
-        break;
-      }
-      case odb::dbWireDecoder::VIA:
-      case odb::dbWireDecoder::TECH_VIA: {
-        wrap();
-        o += " ";
-        if (vc) o += "MASK " + n(vc->top_color) + n(vc->cut_color) + n(vc->bottom_color) + " ";
-        if (op == odb::dbWireDecoder::TECH_VIA) {
-          o += d.getTechVia()->getName();
-        } else {
-          odb::dbVia* v = d.getVia();
-          if (v->isViaRotated()) {
-            o += v->getTechVia() ? v->getTechVia()->getName() : v->getBlockVia()->getName();
-            o += std::string(" ") + v->getOrient().getString();
-          } else {
-            o += v->getName();
-          }
-        }
-        break;
-      }
-      case odb::dbWireDecoder::RULE: {
-        if (points == 0) {
-          odb::dbTechNonDefaultRule* taper = d.getRule()->getNonDefaultRule();
-          if (ndr == nullptr || ndr != taper) o += std::string(" TAPERRULE ") + taper->getName() + " ";
-        }
-        break;
-      }
-      case odb::dbWireDecoder::RECT: {
-        int x1, y1, x2, y2;
-        d.getRect(x1, y1, x2, y2);
-        x1 = dd(x1);
-        y1 = dd(y1);
-        x2 = dd(x2);
-        y2 = dd(y2);
-        wrap();
-        if (c) o += " MASK " + n(*c);
-        o += " RECT ( " + n(x1) + " " + n(y1) + " " + n(x2) + " " + n(y2) + " ) ";
-        break;
-      }
-      case odb::dbWireDecoder::ITERM:
-      case odb::dbWireDecoder::BTERM:
-        break;
-      case odb::dbWireDecoder::END_DECODE:
-        return o;
-    }
-  }
-}
-
-rust::String net_wire_def_text(const OdbDb& h, rust::Str net, bool colour) {
-  odb::dbNet* nt = require_block(h)->findNet(s(net).c_str());
-  if (!nt) throw std::runtime_error("vyges-opendb: net not found: " + s(net));
-  return rust::String(wire_def_text(nt, colour));
-}
-
-// Replace, in a DEF upstream wrote, the wiring of every regular net that carries a colour.
-// Returns how many nets were rewritten; throws when a coloured net's wiring cannot be found where
-// upstream puts it (the text is then not ours to patch).
-static std::size_t fix_def_coloured_wiring(dbBlock* b, const std::string& path) {
-  std::vector<odb::dbNet*> todo;
-  for (odb::dbNet* net : b->getNets())
-    if (!net->isSpecial() && net->getWire() && wire_has_colour(net->getWire())) todo.push_back(net);
-  if (todo.empty()) return 0;
-  std::string text;
-  {
-    std::ifstream in(path, std::ios::binary);
-    text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-  }
-  const std::size_t nets_at = text.find("\nNETS ");
-  if (nets_at == std::string::npos) throw std::runtime_error("vyges-opendb: DEF has no NETS section: " + path);
-  // net entry start -> net, for the coloured nets, by name as upstream writes it
-  std::map<std::string, odb::dbNet*> by_name;
-  for (odb::dbNet* net : todo) by_name[net->getName()] = net;
-  std::string out;
-  out.reserve(text.size() + 1024);
-  std::size_t at = 0, done = 0;
-  std::size_t pos = nets_at;
-  const std::size_t nets_end = text.find("\nEND NETS", nets_at);
-  while (true) {
-    const std::size_t e = text.find("\n    - ", pos);
-    if (e == std::string::npos || e > nets_end) break;
-    const std::size_t name_at = e + 7;
-    std::size_t name_end = name_at;
-    while (name_end < text.size() && text[name_end] != ' ' && text[name_end] != '\n') ++name_end;
-    const std::string name = text.substr(name_at, name_end - name_at);
-    const std::size_t entry_end = text.find(" ;\n", name_end);
-    auto it = by_name.find(name);
-    if (it != by_name.end() && entry_end != std::string::npos) {
-      const std::size_t wire_at = text.find("\n      + ", name_end);
-      if (wire_at == std::string::npos || wire_at > entry_end)
-        throw std::runtime_error("vyges-opendb: no wiring found for coloured net " + name + " in " + path);
-      std::size_t wire_end = entry_end;
-      for (const char* p : {" + SOURCE ", " + FIXEDBUMP", " + WEIGHT ", " + PROPERTY "}) {
-        const std::size_t k = text.find(p, wire_at);
-        if (k != std::string::npos && k < wire_end) wire_end = k;
-      }
-      out.append(text, at, wire_at - at);
-      out += wire_def_text(it->second, true);
-      at = wire_end;
-      ++done;
-    }
-    pos = entry_end == std::string::npos ? name_end : entry_end;
-  }
-  if (done != todo.size())
-    throw std::runtime_error("vyges-opendb: " + std::to_string(todo.size() - done)
-                             + " coloured net(s) not found in the NETS section of " + path);
-  out.append(text, at, std::string::npos);
-  std::ofstream o(path, std::ios::binary | std::ios::trunc);
-  o << out;
-  if (!o) throw std::runtime_error("vyges-opendb: could not rewrite " + path);
-  return done;
-}
-
 void write_def(const OdbDb& h, rust::Str path) {
   dbBlock* b = require_block(h);
   // the OdbDb owns its logger; DefOut wants a non-const Logger* (logically mutable, like h.db).
@@ -778,7 +589,6 @@ void write_def(const OdbDb& h, rust::Str path) {
   if (!writer.writeBlock(b, s(path).c_str())) {
     throw std::runtime_error("vyges-opendb: DEF write failed: " + s(path));
   }
-  fix_def_coloured_wiring(b, s(path));
 }
 // Read a DEF into the db. mode: "default" (design from scratch), "floorplan" (update existing
 // COMPONENTS/PINS/DIEAREA/TRACKS/ROWS/NETS — this is Odb.ApplyDEFTemplate), "incremental"
@@ -5016,7 +4826,7 @@ bool net_has_wire(const OdbDb& h, rust::Str net) {
 
 // ── A tech via's string property ──────────────────────────────────────────────
 // Whether a via carries a string property of this name. ⚠️ Not `dbTechVia::isDefault`: the
-// `OR_DEFAULT` property that `dbBlock::getDefaultVias` reads is a separate LEF `PROPERTY`, and a
+// `OR_DEFAULT` property that `dbTech::getDefaultVias` reads is a separate LEF `PROPERTY`, and a
 // `DEFAULT` via without it is not one of those defaults.
 bool techvia_has_string_property(const OdbDb& h, rust::Str via, rust::Str name) {
   odb::dbTech* tech = h.db->getTech();

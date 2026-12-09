@@ -8,14 +8,14 @@ needs it. Most of what is unbound is write methods outside the generated read su
 
 | Map | Classes | Methods | Bound | Not covered |
 | --- | --- | --- | --- | --- |
-| Core (hand-written classes; the headline metric) | 45 | 1,176 | 883 (75.1%) | **293 (24.9%)** |
-| Full (every class with a schema) | 123 | 2,725 | 2,173 (79.7%) | **552 (20.3%)** |
+| Core (hand-written classes; the headline metric) | 45 | 1,176 | 882 (75.0%) | **294 (25.0%)** |
+| Full (every class with a schema) | 126 | 2,790 | 2,209 (79.2%) | **581 (20.8%)** |
 
 By kind:
 
-- **core:** read side 570/635 (89.8%): getters 254/274, predicates 114/124, iterators 63/65, relations 139/172; setters 284/472 (60.2%); other 29/69.
-- **full:** read side 1,304/1,492 (87.4%): getters 600/671, predicates 337/365, iterators 129/151, relations 238/305; setters 816/1,130 (72.2%); other 53/103.
+- **core:** read side 571/636 (89.8%): getters 255/275, predicates 114/124, iterators 63/65, relations 139/172; setters 282/471 (59.9%); other 29/69.
+- **full:** read side 1,324/1,525 (86.8%): getters 611/688, predicates 344/376, iterators 129/154, relations 240/307; setters 832/1,162 (71.6%); other 53/103.
 
 Largest gaps (core; unbound of total):
 
-`dbBlock` 57/156 · `dbNet` 49/153 · `dbTechLayerSpacingRule` 27/41 · `dbRSeg` 24/42 · `dbCapNode` 23/56 · `dbCCSeg` 16/25 · `dbTech` 16/46 · `dbMTerm` 13/32 · `dbWire` 9/24 · `dbInst` 7/73
+`dbBlock` 56/155 · `dbNet` 49/153 · `dbTechLayerSpacingRule` 27/41 · `dbRSeg` 24/42 · `dbCapNode` 23/56 · `dbTech` 17/47 · `dbCCSeg` 16/25 · `dbMTerm` 13/32 · `dbWire` 10/24 · `dbInst` 7/73

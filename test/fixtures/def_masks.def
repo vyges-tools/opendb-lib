@@ -6,7 +6,7 @@ UNITS DISTANCE MICRONS 1000 ;
 DIEAREA ( 0 0 ) ( 2000 2000 ) ;
 TRACKS Y 50 DO 20 STEP 100 LAYER M1 ;
 TRACKS X 50 DO 20 STEP 100 LAYER M2 ;
-NETS 3 ;
+NETS 4 ;
 - a
   + ROUTED M1 ( 50 50 ) MASK 1 ( 450 * ) MASK 1 ( 950 * ) MASK 121 V12
   NEW M2 ( 950 50 ) MASK 2 ( * 450 ) MASK 2 ( * 850 )
@@ -17,5 +17,8 @@ NETS 3 ;
   NEW M2 ( 950 450 ) ( * 850 ) + USE SIGNAL + WEIGHT 2 ;
 - c
   + ROUTED M2 ( 1450 50 ) MASK 1 ( * 950 ) + SOURCE USER ;
+- d
+  + ROUTED M1 ( 50 650 ) ( 150 * ) ( 250 * ) ( 350 * ) ( 450 * ) ( 550 * ) ( 650 * ) MASK 2 ( 750 * ) ( 850 * ) ( 950 * ) ( 1050 * ) ( 1150 * ) ( 1250 * ) ( 1350 * ) ( 1450 * ) MASK 121 V12
+  NEW M2 ( 1450 650 ) ( * 750 ) ( * 850 ) ( * 950 ) ( * 1050 ) ( * 1150 ) ( * 1250 ) MASK 1 RECT ( -25 -25 25 25 ) ;
 END NETS
 END DESIGN

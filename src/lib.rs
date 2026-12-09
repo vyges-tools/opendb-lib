@@ -35,7 +35,6 @@ mod ffi {
         fn open_db(path: &str) -> Result<UniquePtr<OdbDb>>;
         fn write_db(db: &OdbDb, path: &str) -> Result<()>;
         fn write_def(db: &OdbDb, path: &str) -> Result<()>;
-        fn net_wire_def_text(db: &OdbDb, net: &str, colour: bool) -> Result<String>;
         fn bterm_set_io_type(db: &OdbDb, bterm: &str, io_type: &str) -> Result<()>;
         fn block_set_def_units(db: &OdbDb, units: i32) -> Result<()>;
         fn read_lef(db: &OdbDb, lef_path: &str) -> Result<()>;
@@ -779,7 +778,7 @@ pub use ffi::{
     add_track_pattern_x, add_track_pattern_y, add_track_pattern_x_masked, add_track_pattern_y_masked,
     block_set_bus_delimiters, block_set_def_units, bterm_set_io_type, read_lef,
     num_net_iterms, read_def, set_inst_location, set_inst_orient, set_inst_location_orient, set_inst_placement_status, tech_use_min_spacing_obs, total_wire_length, net_wire_lengths, write_db,
-    write_def, net_wire_def_text, OdbDb,
+    write_def, OdbDb,
     clear_rows, nth_site_name, num_rows, num_sites, row_create, tech_manufacturing_grid,
     site_row_pattern_len, site_row_pattern_orient, site_row_pattern_site,
     block_cut_rows, block_cut_rows_at_blockages, group_get_type, has_one_site_master, nth_row_name, site_get_class, create_physical_inst, inst_bbox, master_placement_boundary, master_edge_type_names, master_edge_type_params, pwr_domain_elements, logic_port_direction, pwr_switch_records, level_shifter_records, upf_find, pwr_domain_create, pwr_domain_add_element, pwr_domain_add_power_switch, pwr_domain_add_isolation, pwr_domain_set_area, logic_port_create, pwr_switch_create, pwr_switch_add_in_supply_port, pwr_switch_add_control_port, pwr_switch_add_acknowledge_port, pwr_switch_add_on_state, pwr_switch_add_port_map, isolation_create, isolation_add_isolation_cell, level_shifter_create, level_shifter_add_element, level_shifter_add_exclude_element, level_shifter_add_instance, pwr_domain_area, region_create, region_set_type, region_add_boundary, group_create_in_region, group_set_type, group_add_inst, net_try_create, bterm_try_create, module_children_paths, inst_module_paths, inst_iterm_info, net_iterm_pairs, pwr_domain_isolations, pwr_domain_level_shifters, isolation_cell_masters, masters_in_lib_order, master_mterm_io, master_area, inst_try_create, tech_cell_edge_spacing_types, tech_cell_edge_spacing_params, ndr_create, ndr_layer_rule_set, ndr_layer_rule_layers, ndr_layer_rule_params, ndr_add_use_via, ndr_use_vias, ndr_use_via_rules, ndr_layer_rule_wire_exts, block_access_point_count, iterm_pref_access_points, iterm_access_points, iterm_access_point_count, bpin_access_points, net_guides, net_wire_decode, net_wire_decode_masks, net_wire_box_masks, layer_lef58_type, layer_string_properties, layer_rule_census, mpin_add_access_point, iterm_set_access_point, bpin_add_access_point, net_write_wire, block_create_via, block_set_gcell_grid, block_reset_gcell_grid, layer_min_enclosed_areas, mincutrule_cut_class_cuts, num_masters, nth_master_name, master_get_type,

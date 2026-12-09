@@ -2,11 +2,16 @@
 //! A `MASK` in DEF regular wiring belongs to the ONE shape it precedes; a shape with none has no
 //! mask, whatever the shape before it carried.
 //!
-//! ⛔ **This pins OUR reading, not the reference as shipped.** The pinned upstream DEF reader sets
-//! the wire's colour state at each `MASK` and never takes it back (but for the metal colour after a
-//! technology via), so a mask runs on into later points, patches, paths and vias that have none, on
-//! other layers too. Our read_def puts each mask back on its own shape
-//! (`fix_def_mask_carry` in src/shim.cc).
+//! ⛔ **This pins OUR reading, not the reference as shipped.** The upstream DEF reader sets the
+//! wire's colour state at each `MASK` and never takes it back. At the b6cfa691 pin the wire
+//! DECODER hides that for metal (each decode step forgets the metal colour, so a colour reaches
+//! only the point or patch right after it), but a VIA colour still persists in the decoder until
+//! the stream sets another, so a via with no `MASK` after a coloured one reads (and writes back)
+//! with the earlier via's colour. Our read_def puts each mask back on its own shape
+//! (`fix_def_mask_carry` in src/shim.cc). The `via` net below is the case that still needs it.
+//!
+//! The wiring compared here is what upstream's DEF writer writes for the db (our write_def is
+//! that writer, unpatched since b6cfa691), so the expectations read as DEF.
 use vyges_opendb_lib as odb;
 
 const LEF: &str = "test/fixtures/def_masks.lef";
@@ -24,9 +29,33 @@ fn tmp(tag: &str) -> String {
     std::env::temp_dir().join(format!("vyges_odb_def_partial_{tag}_{}.def", std::process::id())).to_string_lossy().into_owned()
 }
 
-/// The wiring as written to DEF, on one line, so an expectation reads as the DEF does.
+/// Each net's regular wiring as upstream's DEF writer writes it (our write_def is that writer,
+/// unpatched), on one line, so an expectation reads as the DEF does: the words from the first
+/// `+ ROUTED`/`+ FIXED`/`+ COVER`/`+ NOSHIELD` up to the `;` or a trailing SOURCE / FIXEDBUMP /
+/// WEIGHT / PROPERTY. A wrapped line's whitespace is not part of this (tests/def_wire_masks.rs
+/// pins it).
+fn wirings(db: &odb::OdbDb) -> std::collections::HashMap<String, String> {
+    let path = tmp(&format!("wirings_{:p}", db));
+    odb::write_def(db, &path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let nets = &text[text.find("\nNETS ").expect("NETS")..text.find("\nEND NETS").expect("END NETS")];
+    let mut out = std::collections::HashMap::new();
+    for entry in nets.split("\n    - ").skip(1) {
+        let w: Vec<&str> = entry.split_whitespace().collect();
+        let wire_word = |i: usize| w[i] == "+" && matches!(w.get(i + 1), Some(&("ROUTED" | "FIXED" | "COVER" | "NOSHIELD")));
+        let tail_word = |i: usize| w[i] == ";" || (w[i] == "+" && matches!(w.get(i + 1), Some(&("SOURCE" | "FIXEDBUMP" | "WEIGHT" | "PROPERTY"))));
+        let wiring = match (0..w.len()).find(|&i| wire_word(i)) {
+            Some(a) => w[a..(a..w.len()).find(|&i| tail_word(i)).unwrap_or(w.len())].join(" "),
+            None => String::new(),
+        };
+        out.insert(w[0].to_string(), wiring);
+    }
+    out
+}
+
 fn wiring(db: &odb::OdbDb, net: &str) -> String {
-    odb::net_wire_def_text(db, net, true).unwrap().split_whitespace().collect::<Vec<_>>().join(" ")
+    wirings(db).remove(net).unwrap_or_else(|| panic!("net {net} not in the DEF"))
 }
 
 #[test]
@@ -79,7 +108,8 @@ fn the_geometry_is_the_readers_own() {
     let (db, bare) = (load(DEF), load(&plain));
     let _ = std::fs::remove_file(&plain);
     for n in NETS {
-        assert_eq!(odb::net_wire_def_text(&db, n, false).unwrap(), odb::net_wire_def_text(&bare, n, false).unwrap(), "net {n}");
-        assert!(!odb::net_wire_def_text(&bare, n, true).unwrap().contains("MASK"), "net {n}");
+        assert_eq!(odb::net_wire_decode(&db, n).unwrap(), odb::net_wire_decode(&bare, n).unwrap(), "net {n}");
+        assert!(odb::net_wire_decode_masks(&bare, n).unwrap().iter().all(|&m| m == 0), "net {n}");
+        assert!(!wiring(&bare, n).contains("MASK"), "net {n}");
     }
 }

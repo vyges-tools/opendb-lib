@@ -53,7 +53,6 @@ mod ffi_gen_write {
         fn net_set_do_not_touch(db: &OdbDb, net: &str, v: bool) -> Result<()>;
         fn net_set_special(db: &OdbDb, net: &str) -> Result<()>;
         fn net_clear_special(db: &OdbDb, net: &str) -> Result<()>;
-        fn net_set_i_oflag(db: &OdbDb, net: &str) -> Result<()>;
         fn net_set_wild_connected(db: &OdbDb, net: &str) -> Result<()>;
         fn net_clear_wild_connected(db: &OdbDb, net: &str) -> Result<()>;
         fn net_set_gndc_calib_factor(db: &OdbDb, net: &str, gndc_calib: f32) -> Result<()>;
@@ -158,6 +157,7 @@ mod ffi_gen_write {
         fn swire_set_wire_type(db: &OdbDb, net: &str, idx: usize, a0: &str) -> Result<()>;
         fn guide_set_is_jumper(db: &OdbDb, net: &str, idx: usize, jumper: bool) -> Result<()>;
         fn guide_set_is_connected_to_term(db: &OdbDb, net: &str, idx: usize, is_connected: bool) -> Result<()>;
+        fn guide_set_is_from_detailed_route(db: &OdbDb, net: &str, idx: usize, from_detailed_route: bool) -> Result<()>;
         fn gcell_set_capacity(db: &OdbDb, layer: &str, x_idx: u32, y_idx: u32, capacity: f32) -> Result<()>;
         fn gcell_set_usage(db: &OdbDb, layer: &str, x_idx: u32, y_idx: u32, a3: f32) -> Result<()>;
         fn wire_set_normalized_connectivity(db: &OdbDb, net: &str, normalized_connectivity: bool) -> Result<()>;
@@ -481,6 +481,8 @@ mod ffi_gen_write {
         fn cornerspacingrule_set_except_same_net(db: &OdbDb, layer: &str, idx: usize, except_same_net: bool) -> Result<()>;
         fn cornerspacingrule_set_except_same_metal(db: &OdbDb, layer: &str, idx: usize, except_same_metal: bool) -> Result<()>;
         fn cornerspacingrule_set_corner_to_corner(db: &OdbDb, layer: &str, idx: usize, corner_to_corner: bool) -> Result<()>;
+        fn cornerspacingrule_set_aligned_only(db: &OdbDb, layer: &str, idx: usize, aligned_only: bool) -> Result<()>;
+        fn cornerspacingrule_set_check_implant_group_only(db: &OdbDb, layer: &str, idx: usize, check_implant_group_only: bool) -> Result<()>;
         fn minsteprule_set_min_step_length(db: &OdbDb, layer: &str, idx: usize, min_step_length: i32) -> Result<()>;
         fn minsteprule_set_max_edges(db: &OdbDb, layer: &str, idx: usize, max_edges: u32) -> Result<()>;
         fn minsteprule_set_min_adj_length1(db: &OdbDb, layer: &str, idx: usize, min_adj_length1: i32) -> Result<()>;
@@ -519,6 +521,8 @@ mod ffi_gen_write {
         fn v54mincutrule_set_length_for_cuts(db: &OdbDb, layer: &str, idx: usize, length: u32, distance: u32) -> Result<()>;
         fn maxspacingrule_set_cut_class(db: &OdbDb, layer: &str, idx: usize, cut_class: &str) -> Result<()>;
         fn maxspacingrule_set_max_spacing(db: &OdbDb, layer: &str, idx: usize, max_spacing: i32) -> Result<()>;
+        fn maxspacingrule_set_width(db: &OdbDb, layer: &str, idx: usize, width: i32) -> Result<()>;
+        fn maxspacingrule_set_length(db: &OdbDb, layer: &str, idx: usize, length: i32) -> Result<()>;
         fn twowiresforbiddenrule_set_min_spacing(db: &OdbDb, layer: &str, idx: usize, min_spacing: i32) -> Result<()>;
         fn twowiresforbiddenrule_set_max_spacing(db: &OdbDb, layer: &str, idx: usize, max_spacing: i32) -> Result<()>;
         fn twowiresforbiddenrule_set_min_span_length(db: &OdbDb, layer: &str, idx: usize, min_span_length: i32) -> Result<()>;
@@ -647,6 +651,8 @@ pub use ffi_gen_write::{
     chipconn_set_thickness,
     chipinst_set_loc,
     chipinst_set_orient,
+    cornerspacingrule_set_aligned_only,
+    cornerspacingrule_set_check_implant_group_only,
     cornerspacingrule_set_corner_only,
     cornerspacingrule_set_corner_to_corner,
     cornerspacingrule_set_edge_length,
@@ -809,6 +815,7 @@ pub use ffi_gen_write::{
     gcell_set_capacity,
     gcell_set_usage,
     guide_set_is_connected_to_term,
+    guide_set_is_from_detailed_route,
     guide_set_is_jumper,
     inst_clear_user_flag1,
     inst_clear_user_flag2,
@@ -931,7 +938,9 @@ pub use ffi_gen_write::{
     master_set_symmetry_y,
     master_set_width,
     maxspacingrule_set_cut_class,
+    maxspacingrule_set_length,
     maxspacingrule_set_max_spacing,
+    maxspacingrule_set_width,
     mincutrule_set_area,
     mincutrule_set_area_valid,
     mincutrule_set_area_within_dist,
@@ -990,7 +999,6 @@ pub use ffi_gen_write::{
     net_set_extracted,
     net_set_fixed_bump,
     net_set_gndc_calib_factor,
-    net_set_i_oflag,
     net_set_jumpers,
     net_set_mark,
     net_set_mark_1,
