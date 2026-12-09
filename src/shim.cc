@@ -3060,6 +3060,18 @@ bool bterm_top_layer_grid_is_rect(const OdbDb& h) {
   auto grid = b->getBTermTopLayerGrid();
   return grid && grid->region.isRect();
 }
+// `dbBlock::getCoreAreaPolygon`: the core outline's points, x and y interleaved (empty with no
+// block). A rectangular core reads back as its four corners.
+rust::Vec<int32_t> block_get_core_area_polygon(const OdbDb& h) {
+  rust::Vec<int32_t> out;
+  dbBlock* b = block_of(h);
+  if (!b) return out;
+  for (const odb::Point& p : b->getCoreAreaPolygon().getPoints()) {
+    out.push_back(p.getX());
+    out.push_back(p.getY());
+  }
+  return out;
+}
 rust::Vec<int32_t> die_area_polygon(const OdbDb& h) {
   rust::Vec<int32_t> out;
   dbBlock* b = block_of(h);

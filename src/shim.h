@@ -714,6 +714,7 @@ bool bterm_top_layer_grid_is_rect(const OdbDb& db);
 //
 // `getDieAreaPolygon()` returns a `Polygon` by value — not a shape the schema generator can express.
 rust::Vec<int32_t> die_area_polygon(const OdbDb& db);
+rust::Vec<int32_t> block_get_core_area_polygon(const OdbDb& db);
 
 // A MASTER's own shapes, in master coordinates: 5 i32 each (layer number, x0, y0, x1, y1).
 //

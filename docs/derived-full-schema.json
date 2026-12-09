@@ -5,7 +5,7 @@
   "scope": "all",
   "class_count": 126,
   "method_count": 2790,
-  "bridged_count": 2209,
+  "bridged_count": 2210,
   "classes": [
     {
       "name": "dbAccessPoint",
@@ -2224,7 +2224,7 @@
           "params": [],
           "const": true,
           "kind": "getter",
-          "bridged": false
+          "bridged": true
         },
         {
           "name": "addBlockedRegionForPins",
