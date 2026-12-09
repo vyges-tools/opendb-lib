@@ -35,6 +35,7 @@ jobs:
         with:
           repository: vyges-tools/opendb
           path: vyges-tools-opendb
+          ref: repin-b6cfa691  # repin branch; back to the default at the merge
 
       - name: Regenerate from db.h and fail on drift
         working-directory: vyges-tools-opendb-lib
