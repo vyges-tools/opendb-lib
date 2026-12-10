@@ -179,7 +179,7 @@ fn collect_archives(dir: &Path) -> Vec<PathBuf> {
 /// libodb first (it references the deps), then the rest sorted — a stable order for the group.
 fn ordered_archives(mut a: Vec<PathBuf>) -> Vec<PathBuf> {
     a.sort_by_key(|p| {
-        let is_odb = p.file_name().map_or(false, |n| n == "libodb.a");
+        let is_odb = p.file_name().is_some_and(|n| n == "libodb.a");
         (!is_odb, p.clone())
     });
     a
@@ -187,7 +187,6 @@ fn ordered_archives(mut a: Vec<PathBuf>) -> Vec<PathBuf> {
 
 /// Local `vendor/OpenROAD` if present (dev); otherwise auto-fetch the pinned sparse subtree
 /// into `OUT_DIR/OpenROAD` (self-contained dist build-from-source).
-
 fn source_tree() -> PathBuf {
     let sha = pinned_sha();
 
