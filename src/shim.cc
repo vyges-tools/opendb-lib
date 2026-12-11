@@ -8,6 +8,7 @@
 
 #include "generated_resolvers.h"  // gen_mterm and friends — the by-name lookups
 #include "lint3d.h"      // 3D structural lint (compiled into libodb; see that header)
+#include "track_masks.h"  // per-axis track masks (compiled into libodb; see that header)
 #include "odb/dbShape.h"  // dbShape + dbWireShapeItr — db.h only forward-declares dbShape
 #include "odb/dbWireCodec.h"  // dbWireEncoder (writing a net's routing)
 #include "odb/defin.h"   // LEF/DEF I/O (libodb v1)
@@ -286,13 +287,30 @@ static odb::dbTrackGrid* grid_for(const OdbDb& h, rust::Str layer) {
   if (!g) g = odb::dbTrackGrid::create(b, l);
   return g;
 }
+// 🔑 Every add keeps the grid's mask list in our per-axis order (X entries, then Y; see
+// track_masks.h): read the masks per axis, add the pattern (which appends its entry at the end),
+// then store X then Y again with the new entry on its own axis.
+static void add_track_pattern(const OdbDb& h, rust::Str layer, bool is_x, int32_t origin,
+                              int32_t count, int32_t step, int32_t first_mask, bool samemask) {
+  odb::dbTrackGrid* g = grid_for(h, layer);
+  std::vector<vyges::TrackMask> x, y;
+  vyges::track_grid_masks(g, x, y);
+  if (is_x) {
+    g->addGridPatternX(origin, count, step, first_mask, samemask);
+    x.push_back({first_mask, samemask});
+  } else {
+    g->addGridPatternY(origin, count, step, first_mask, samemask);
+    y.push_back({first_mask, samemask});
+  }
+  vyges::set_track_grid_masks(g, x, y);
+}
 void add_track_pattern_x(const OdbDb& h, rust::Str layer, int32_t origin, int32_t count,
                          int32_t step) {
-  grid_for(h, layer)->addGridPatternX(origin, count, step);
+  add_track_pattern(h, layer, true, origin, count, step, 0, false);
 }
 void add_track_pattern_y(const OdbDb& h, rust::Str layer, int32_t origin, int32_t count,
                          int32_t step) {
-  grid_for(h, layer)->addGridPatternY(origin, count, step);
+  add_track_pattern(h, layer, false, origin, count, step, 0, false);
 }
 // A track mask is 1..3 (LEF/DEF allow three masks), or 0 for none.
 static void check_track_mask(int32_t first_mask) {
@@ -303,12 +321,12 @@ static void check_track_mask(int32_t first_mask) {
 void add_track_pattern_x_masked(const OdbDb& h, rust::Str layer, int32_t origin, int32_t count,
                                 int32_t step, int32_t first_mask, bool samemask) {
   check_track_mask(first_mask);
-  grid_for(h, layer)->addGridPatternX(origin, count, step, first_mask, samemask);
+  add_track_pattern(h, layer, true, origin, count, step, first_mask, samemask);
 }
 void add_track_pattern_y_masked(const OdbDb& h, rust::Str layer, int32_t origin, int32_t count,
                                 int32_t step, int32_t first_mask, bool samemask) {
   check_track_mask(first_mask);
-  grid_for(h, layer)->addGridPatternY(origin, count, step, first_mask, samemask);
+  add_track_pattern(h, layer, false, origin, count, step, first_mask, samemask);
 }
 void add_obstruction(const OdbDb& h, rust::Str layer, int32_t x1, int32_t y1, int32_t x2,
                      int32_t y2) {
@@ -582,6 +600,60 @@ static bool wire_has_colour(odb::dbWire* w) {
   }
 }
 
+// ── track masks in DEF ──────────────────────────────────────────────────────
+// The pinned DEF writer reads pattern j of the Y axis from entry j of the grid's mask list; our
+// order keeps it at entry nx + j (track_masks.h). X patterns read right either way. So after the
+// write, each `TRACKS Y` statement of a grid whose two readings differ gets its own mask back.
+// Nothing is touched when no grid differs: the file is the pinned writer's, byte for byte.
+static std::string def_track_mask_text(const vyges::TrackMask& m) {
+  if (m.first_mask == 0) return "";
+  return " MASK " + std::to_string(m.first_mask) + (m.samemask ? " SAMEMASK" : "");
+}
+static void fix_def_track_masks(dbBlock* b, const std::string& path) {
+  std::map<std::string, std::vector<vyges::TrackMask>> want;  // layer -> Y masks, where they differ
+  for (odb::dbTrackGrid* g : b->getTrackGrids()) {
+    std::vector<vyges::TrackMask> x, y;
+    vyges::track_grid_masks(g, x, y);
+    const std::vector<vyges::TrackMask> list = vyges::track_grid_mask_list(g);
+    for (std::size_t j = 0; j < y.size(); j++) {
+      const vyges::TrackMask written = j < list.size() ? list[j] : vyges::TrackMask{};
+      if (!(written == y[j])) {
+        want[g->getTechLayer()->getName()] = y;
+        break;
+      }
+    }
+  }
+  if (want.empty()) return;
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error("vyges-opendb: cannot re-read DEF for track masks: " + path);
+  std::string line, out;
+  std::map<std::string, std::size_t> seen;
+  while (std::getline(in, line)) {
+    // the writer's own form: TRACKS Y <org> DO <n> STEP <step>[ MASK m[ SAMEMASK]] LAYER <name> ;
+    if (line.rfind("TRACKS Y ", 0) == 0) {
+      const std::size_t lay = line.rfind(" LAYER ");
+      const std::size_t end = line.rfind(" ;");
+      if (lay != std::string::npos && end != std::string::npos && end > lay) {
+        const std::string name = line.substr(lay + 7, end - lay - 7);
+        const auto w = want.find(name);
+        if (w != want.end()) {
+          const std::size_t j = seen[name]++;
+          std::string head = line.substr(0, lay);
+          const std::size_t mask = head.find(" MASK ");
+          if (mask != std::string::npos) head.erase(mask);
+          if (j < w->second.size()) line = head + def_track_mask_text(w->second[j]) + line.substr(lay);
+        }
+      }
+    }
+    out += line;
+    out += '\n';
+  }
+  in.close();
+  std::ofstream o(path, std::ios::binary | std::ios::trunc);
+  o << out;
+  if (!o) throw std::runtime_error("vyges-opendb: cannot rewrite DEF track masks: " + path);
+}
+
 void write_def(const OdbDb& h, rust::Str path) {
   dbBlock* b = require_block(h);
   // the OdbDb owns its logger; DefOut wants a non-const Logger* (logically mutable, like h.db).
@@ -589,6 +661,7 @@ void write_def(const OdbDb& h, rust::Str path) {
   if (!writer.writeBlock(b, s(path).c_str())) {
     throw std::runtime_error("vyges-opendb: DEF write failed: " + s(path));
   }
+  fix_def_track_masks(b, s(path));
 }
 // Read a DEF into the db. mode: "default" (design from scratch), "floorplan" (update existing
 // COMPONENTS/PINS/DIEAREA/TRACKS/ROWS/NETS — this is Odb.ApplyDEFTemplate), "incremental"
@@ -927,6 +1000,55 @@ static void fix_def_mask_carry(dbBlock* b, const std::map<uint32_t, std::vector<
   }
 }
 
+// The reader adds each TRACKS statement's pattern in file order, so its mask lands at the END of
+// the grid's list whatever its axis. Put every grid the read touched back into our order: the
+// entries it held before (already in order), then the new ones, each on the axis its statement
+// names (read from the file itself: the db does not record it).
+using TrackMasksByLayer = std::map<std::string, std::pair<std::vector<vyges::TrackMask>, std::vector<vyges::TrackMask>>>;
+static TrackMasksByLayer track_masks_by_layer(dbBlock* b) {
+  TrackMasksByLayer out;
+  if (!b) return out;
+  for (odb::dbTrackGrid* g : b->getTrackGrids()) {
+    auto& [x, y] = out[g->getTechLayer()->getName()];
+    vyges::track_grid_masks(g, x, y);
+  }
+  return out;
+}
+static void fix_def_read_track_masks(dbBlock* b, const TrackMasksByLayer& before, const std::string& path,
+                                     const utl::Logger& logger) {
+  if (!b) return;
+  std::map<std::string, std::string> axes;  // read lazily: only when a grid has new patterns
+  bool scanned = false;
+  for (odb::dbTrackGrid* g : b->getTrackGrids()) {
+    const std::string name = g->getTechLayer()->getName();
+    const auto had = before.find(name);
+    std::vector<vyges::TrackMask> x, y;
+    if (had != before.end()) {
+      x = had->second.first;
+      y = had->second.second;
+    }
+    const std::vector<vyges::TrackMask> list = vyges::track_grid_mask_list(g);
+    const std::size_t old_n = x.size() + y.size();
+    if (list.size() <= old_n) continue;  // nothing added to this grid
+    if (!scanned) {
+      axes = vyges::def_track_axes(path);
+      scanned = true;
+    }
+    const std::string& added = axes[name];
+    if (added.size() != list.size() - old_n) {
+      // 9001: outside the range of odb's own message ids.
+      const_cast<utl::Logger&>(logger).warn(utl::ODB, 9001,
+          "vyges-opendb: TRACKS on layer {}: {} patterns read, {} TRACKS statements found; its "
+          "masks are left in the reader's order", name, list.size() - old_n, added.size());
+      continue;
+    }
+    for (std::size_t k = 0; k < added.size(); k++) {
+      (added[k] == 'X' ? x : y).push_back(list[old_n + k]);
+    }
+    vyges::set_track_grid_masks(g, x, y);
+  }
+}
+
 void read_def(const OdbDb& h, rust::Str def_path, rust::Str mode) {
   odb::dbDatabase* db = h.db;
   std::string ms = s(mode);
@@ -949,9 +1071,11 @@ void read_def(const OdbDb& h, rust::Str def_path, rust::Str mode) {
   }
   // a wire that was there before (an update of a design) already holds its colours as the db means them
   const auto before = coloured_wires(chip->getBlock());
+  const auto tracks_before = track_masks_by_layer(chip->getBlock());
   odb::defin reader(db, const_cast<utl::Logger*>(&h.logger), m);
   reader.readChip(libs, s(def_path).c_str(), chip);
   fix_def_mask_carry(chip->getBlock(), before);
+  fix_def_read_track_masks(chip->getBlock(), tracks_before, s(def_path), h.logger);
 }
 void place_bterm(const OdbDb& h, rust::Str bterm, rust::Str layer, int32_t x1, int32_t y1,
                  int32_t x2, int32_t y2) {
@@ -2938,17 +3062,12 @@ static rust::Vec<int32_t> track_pattern_masks(const OdbDb& h, rust::Str layer, b
   if (!l) return out;
   odb::dbTrackGrid* g = b->findTrackGrid(l);
   if (!g) return out;
-  const int n = horizontal ? g->getNumGridPatternsY() : g->getNumGridPatternsX();
-  for (int i = 0; i < n; i++) {
-    int origin = 0, count = 0, step = 0, first_mask = 0;
-    bool samemask = false;
-    if (horizontal) {
-      g->getGridPatternY(i, origin, count, step, first_mask, samemask);
-    } else {
-      g->getGridPatternX(i, origin, count, step, first_mask, samemask);
-    }
-    out.push_back(first_mask);
-    out.push_back(samemask ? 1 : 0);
+  // Per axis (track_masks.h), not getGridPatternX/Y's index into the shared list.
+  std::vector<vyges::TrackMask> x, y;
+  vyges::track_grid_masks(g, x, y);
+  for (const vyges::TrackMask& m : horizontal ? y : x) {
+    out.push_back(m.first_mask);
+    out.push_back(m.samemask ? 1 : 0);
   }
   return out;
 }

@@ -112,6 +112,11 @@ file(GLOB IO_SRC CONFIGURE_DEPENDS
 # libodb means the shim (and the prebuilt-bundle path, which ships only include/) never has to
 # reach into src/3dblox. See src/lint3d.h.
 set(LINT_SRC "${ODB}/3dblox/checker.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/lint3d.cpp")
+# src/track_masks.cpp is ours too: per-axis access to a track grid's mask list, which odb's
+# public API does not reach (see src/track_masks.h). It alone sees odb's internal db/ headers.
+list(APPEND LINT_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/track_masks.cpp")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/track_masks.cpp"
+  PROPERTIES INCLUDE_DIRECTORIES "${ODB}/db")
 
 add_library(odb STATIC ${DB_SRC} ${UTL_SRC} ${IO_SRC} ${LINT_SRC}
             ${BISON_lef_parser_OUTPUT_SOURCE} ${BISON_def_parser_OUTPUT_SOURCE})
